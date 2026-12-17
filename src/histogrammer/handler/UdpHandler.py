@@ -14,11 +14,10 @@ dataMoverStatus = Literal["stopped", "idle", "running"]
 
 
 class UdpHandler(BaseHandler):
-    """
-    Object to handle the setup and control of the hexitec UDP Cores
-    """
+    """Object to handle the setup and control of the hexitec UDP Cores."""
 
     def __init__(self, options: dict[str, str]):
+        """Initialise the UDP Handler, setting the various IP Addresses and creating a Parameter Tree object for reference."""
         super().__init__(options)
 
         self.source_ip: IPv4Address = ip_address(options.get("source_ip", 0))
@@ -39,24 +38,40 @@ class UdpHandler(BaseHandler):
 
         self.param_tree = {
             "setup": (None, lambda _: self.setupUdp()),
-            "udp_threads": (lambda: self.numUDPThreads, partial(self.setIp, "numUDPThreads"),
-                            {"allowed_values": [2**x for x in range(9)]}),
+            "udp_threads": (
+                lambda: self.numUDPThreads,
+                partial(self.setIp, "numUDPThreads"),
+                {"allowed_values": [2**x for x in range(9)]},
+            ),
             "source": {
-                "ip": (lambda: self.source_ip.compressed, partial(self.setIp, "source_ip")),
-                "port": (lambda: self.source_port, partial(setattr, self, "source_port"))
+                "ip": (
+                    lambda: self.source_ip.compressed,
+                    partial(self.setIp, "source_ip"),
+                ),
+                "port": (
+                    lambda: self.source_port,
+                    partial(setattr, self, "source_port"),
+                ),
             },
             "accelerator": {
-                "rx_ip": (lambda: self.accel_rx_ip.compressed, partial(self.setIp, "accel_rx_ip")),
-                "tx_ip": (lambda: self.accel_tx_ip.compressed, partial(self.setIp, "accel_tx_ip")),
-                "port": (lambda: self.accel_port, partial(setattr, self, "accel_port"))
+                "rx_ip": (
+                    lambda: self.accel_rx_ip.compressed,
+                    partial(self.setIp, "accel_rx_ip"),
+                ),
+                "tx_ip": (
+                    lambda: self.accel_tx_ip.compressed,
+                    partial(self.setIp, "accel_tx_ip"),
+                ),
+                "port": (lambda: self.accel_port, partial(setattr, self, "accel_port")),
             },
             "destination": {
                 "ip": (lambda: self.dest_ip.compressed, partial(self.setIp, "dest_ip")),
-                "port": (lambda: self.dest_port, partial(setattr, self, "dest_port"))
-            }
+                "port": (lambda: self.dest_port, partial(setattr, self, "dest_port")),
+            },
         }
 
     def initialise(self, hexitec):
+        """Initialise values from the histogrammer class, once set up."""
         super().initialise(hexitec)
         # read values from device, unless set by config file
         if int(self.source_ip):
@@ -111,7 +126,7 @@ class UdpHandler(BaseHandler):
 
     @UsesHexitecLibrary()
     def setupUdpReceive(self):
-        """ Setup the UDP cores to receive data """
+        """Set up the UDP cores to receive data."""
         srcIP = self.source_ip
         destIP = self.accel_rx_ip
         srcPort = self.source_port
@@ -120,9 +135,7 @@ class UdpHandler(BaseHandler):
         self.hexitec.setGlobReg(GlobalRegisters.DATA_PATH, DATA_PATH_ENB_FLUSH)
         self.hexitec.setRxEthernetLoopback(0)  # disable ethernet loopback
 
-        self.hexitec.udpRxSetup(int(srcIP), int(destIP),
-                                srcPort, destPort,
-                                self.connectType)
+        self.hexitec.udpRxSetup(int(srcIP), int(destIP), srcPort, destPort, self.connectType)
 
         for i in range(self.hexitec.getNumRxUdp()):
             if self.hexitec.getGeneration() == HexitecGeneration.HexitecGenHexitec:
@@ -132,7 +145,7 @@ class UdpHandler(BaseHandler):
 
     @UsesHexitecLibrary()
     def setupUdpSend(self):
-        """ Setup the UDP cores to send Histograms to a server (usually an Odin Data instance)"""
+        """Set up the UDP cores to send Histograms to a server (usually an Odin Data instance)."""
         srcIP = self.accel_tx_ip
         destIP = self.dest_ip
         srcPort = self.accel_port
@@ -146,13 +159,19 @@ class UdpHandler(BaseHandler):
             # mapped interleave mode requires threads for both spectra and mapped
             numThreads = numThreads * 2
         logging.debug("Setting up UDP Tx With The Following settings:")
-        logging.debug("Source IP: {}, Source Port: {}, Dest IP: {}, Dest Port: {}"
-                      .format(srcIP, srcPort, destIP, destPort))
+        logging.debug(f"Source IP: {srcIP}, Source Port: {srcPort}, Dest IP: {destIP}, Dest Port: {destPort}")
 
-        self.hexitec.udpTxSetup(int(srcIP), int(destIP),
-                                srcPort, destPort,
-                                farmBase, numThreads,
-                                True, self.inter_frame_gap, False)
+        self.hexitec.udpTxSetup(
+            int(srcIP),
+            int(destIP),
+            srcPort,
+            destPort,
+            farmBase,
+            numThreads,
+            True,
+            self.inter_frame_gap,
+            False,
+        )
 
     @UsesHexitecLibrary()
     def stopDataMovers(self):
@@ -179,18 +198,34 @@ class UdpHandler(BaseHandler):
         if mappedMode != MappedMode.ONLY:
             # setup data mover farm mode for Spectra
             logging.debug("Setting up UDP DataMover for Spectra Output")
-            self.hexitec.startDataMoverStreamUDP(timeframe_start,
-                                                 XDmaHexitec.MappedView.Spectra, False,
-                                                 True, 0, farmMask, farmBase, autoMode, farmIndex)
+            self.hexitec.startDataMoverStreamUDP(
+                timeframe_start,
+                XDmaHexitec.MappedView.Spectra,
+                False,
+                True,
+                0,
+                farmMask,
+                farmBase,
+                autoMode,
+                farmIndex,
+            )
             self.dmStatus[0] = "idle"
             farmBase += farmMask + 1
 
         # if mapped mode is set to allow Mapped output (ONLY or INTERLEAVE)
         if mappedMode != MappedMode.OFF:
             logging.debug("Setting up UDP Datamover for Mapped Output")
-            self.hexitec.startDataMoverStreamUDP(timeframe_start,
-                                                 XDmaHexitec.MappedView.Mapped16, False,
-                                                 True, 1, farmMask, farmBase, autoMode, farmIndex)
+            self.hexitec.startDataMoverStreamUDP(
+                timeframe_start,
+                XDmaHexitec.MappedView.Mapped16,
+                False,
+                True,
+                1,
+                farmMask,
+                farmBase,
+                autoMode,
+                farmIndex,
+            )
             self.dmStatus[1] = "idle"
 
     @UsesHexitecLibrary()
@@ -201,18 +236,13 @@ class UdpHandler(BaseHandler):
     def areDataMoversFinished(self, numTF: int, mappedMode: MappedMode) -> bool:
         """Check if the data movers have finished processing the number of Histograms we expect."""
         finished: list[bool] = [True, True]
-        #TODO: if numTF is 0, that means endless acq. We may just want to say that datamovers are finished no matter what in that case?
         if mappedMode != MappedMode.ONLY:
             context = self.hexitec.readDataMoverStream(0)
-            #TODO: Remove this Debug Print
-            logging.debug(f"TF Mode: {context.tfMode} timeframe: {context.timeFrame} out of {numTF}")
             # bitshift mask, as the DataMoverContext shifts the TFMode
             if context.tfMode & (DM0_AUTO_TF >> 4):
-                # Current software means we are always in AUTO Mode.
-                # So we always check if the data mover has moved the expectd Timeframe ()
-                finished[0] = context.timeFrame != 0xFFFFFFFF and context.timeFrame >= (numTF - 1)
+                finished[0] = context.timeFrame != 0xFFFFFFFF and context.timeFrame >= numTF - 1
                 if not finished[0]:
-                    logging.debug("Data Mover 0 Timeframe: %d out of %d", context.timeFrame + 1, numTF)
+                    logging.debug(f"Data Mover 0 not finished: Moved {context.timeFrame + 1} frames of {numTF}")
             else:
                 finished[0] = not context.run
         if mappedMode != MappedMode.OFF:
@@ -221,7 +251,7 @@ class UdpHandler(BaseHandler):
             if context.tfMode & (DM0_AUTO_TF >> 4):
                 finished[1] = context.timeFrame != 0xFFFFFFFF and context.timeFrame >= (numTF - 1)
                 if not finished[1]:
-                    logging.debug("Data Mover 1 Timeframe: %d out of %d", context.timeFrame + 1, numTF)
+                    logging.debug(f"Data Mover 1 not finished: Moved {context.timeFrame + 1} frames of {numTF}")
             else:
                 finished[1] = not context.run
         return all(finished)
