@@ -39,9 +39,7 @@ class AcquisitionError(Exception):
 
 
 class AcquisitionHandler(BaseHandler):
-    """
-    Object to handle running an acquisition of the Hextiec Histogrammer
-    """
+    """Object to handle running an acquisition of the Hextiec Histogrammer."""
 
     def __init__(self, options: dict[str, str]):
         super().__init__(options)
@@ -63,10 +61,6 @@ class AcquisitionHandler(BaseHandler):
 
         self.hdfWriter: CircularHdfWriter = None
 
-        self.montiorCallback = PeriodicCallback(
-            self.acqMonitoring, 100
-        )
-
         self.acqTimeout = None
 
         self.param_tree = {
@@ -75,50 +69,56 @@ class AcquisitionHandler(BaseHandler):
                 partial(self.setValue, "trigger_mode"),
                 {
                     "allowed_values": list(get_args(TriggerMode)),
-                    "description": ("Define if we are using Hardware or Software triggering, to "
-                                    "specify how we separate input into histograms.")
-                }
+                    "description": (
+                        "Define if we are using Hardware or Software triggering, to "
+                        "specify how we separate input into histograms."
+                    ),
+                },
             ),
             "frames_per_histogram": (
                 lambda: self.frames_per_histogram,
                 partial(self.setValue, "frames_per_histogram"),
-                {"min": 1, "description": "Number of Raw Data frames expected per histogram"}
+                {"min": 1, "description": "Number of Raw Data frames expected per histogram"},
             ),
             "num_histograms": (
                 lambda: self.num_histograms,
                 partial(self.setValue, "num_histograms"),
-                {"min": 0, "description": ("Number of Histograms expected to be output. "
-                                           "Set to 0 to run continuously")}
+                {"min": 0, "description": ("Number of Histograms expected to be output. Set to 0 to run continuously")},
             ),
             "count": {
                 "detector_frames": (
-                    lambda: self.frame_counters.frameCount, None,
-                    {"description": "Total frames from the detector"}
+                    lambda: self.frame_counters.frameCount,
+                    None,
+                    {"description": "Total frames from the detector"},
                 ),
                 "raw_hits": (
-                    lambda: self.frame_counters.rawHitCount, None,
-                    {"description": "Total number of raw hits from the detector"}
+                    lambda: self.frame_counters.rawHitCount,
+                    None,
+                    {"description": "Total number of raw hits from the detector"},
                 ),
                 "input_time_frames": (
-                    lambda: self.frame_counters.inputTimeFrame, None,
-                    {"description": "Total input Time Frames from the detector"}
+                    lambda: self.frame_counters.inputTimeFrame,
+                    None,
+                    {"description": "Total input Time Frames from the detector"},
                 ),
                 "output_time_frames": (
-                    lambda: self.frame_counters.finishedTimeFrame, None,
-                    {"description": "Count of completed Histograms"})
+                    lambda: self.frame_counters.finishedTimeFrame,
+                    None,
+                    {"description": "Count of completed Histograms"},
+                ),
             },
             "itfg": {
                 "status": (lambda: self.itfg_status.status, None),
                 "remaining_in": (
-                    lambda: self.itfg_status.input_frame, None,
-                    {"description":
-                     "The number of input frames remaining for the current Histogram"
-                     }
+                    lambda: self.itfg_status.input_frame,
+                    None,
+                    {"description": "The number of input frames remaining for the current Histogram"},
                 ),
                 "num_out": (
-                    lambda: self.itfg_status.output_frame, None,
-                    {"description": "The Number of Histograms created"}
-                )
+                    lambda: self.itfg_status.output_frame,
+                    None,
+                    {"description": "The Number of Histograms created"},
+                ),
             },
         }
 
@@ -134,26 +134,20 @@ class AcquisitionHandler(BaseHandler):
         super().cleanup()
 
     def acqMonitoring(self):
-        """Monitoring function, reads frame count info during an aquisition"""
+        """Monitor frame count info during an aquisition."""
         self.itfg_status = self.getItfgStatus()
         self.frame_counters = self.getFrameCounter()
 
-        if self.trigger_mode == "software":
-            if self.itfg_status.status == "FINISHED":
-                # ITFG says we've finished. Good job ITFG
-                logging.debug("SOFTWARE TRIGGER ACQ FINISHED")
-                self.runStatus = "completed"
-        else:
-            if (self.num_histograms and
-                not self.frame_counters.finishedTimeFrame < self.num_histograms):
-                # We've sent as many finished time frames as we said we wanted.
-                logging.debug("HARDWARE TRIGGER ACQ FINISHED")
-                self.runStatus = "completed"
+        if self.trigger_mode == "software" and self.itfg_status.status == "FINISHED":
+            # ITFG says we've finished. Good job ITFG
+            self.runStatus = "completed"
+        elif self.num_histograms and not self.frame_counters.finishedTimeFrame < self.num_histograms:
+            # We've sent as many finished time frames as we said we wanted.
+            self.runStatus = "completed"
 
     @UsesHexitecLibrary()
     def getItfgStatus(self) -> ITFGStatus:
-        """
-        Read the Internal Time Frame Generator Status registers.
+        """Read the Internal Time Frame Generator Status registers.
 
         :return ITFGStatus.input_frame: Number of input frames remaining for the current output TF
         :return ITFGStatus.output_frame: Number of frames output by the histogrammer
@@ -177,25 +171,21 @@ class AcquisitionHandler(BaseHandler):
 
     @UsesHexitecLibrary()
     def getFrameCounter(self) -> FrameCounts:
-        """
-        Read the current count of frames for an in-progress run.
-        Reading these values after a run has been stopped will return invalid values.
+        """Read the current count of frames for an in-progress run. Reading these values after a run has been stopped will return invalid values.
 
         :return FrameCounts.frameCount: Total frames from the detector
         :return FrameCounts.rawHitCount: Total number of raw hits from the detector
         :return FrameCounts.inputTimeFrame: Total number of Timeframes from the UDP input
-        :return FrameCounts.finishedTimeFrame: Count of Finished Time Frames that have been output,
-        or -1 if invalid
+        :return FrameCounts.finishedTimeFrame: Count of Finished Time Frames that have been output, or -1 if invalid
         """
-
         frameCount = []
         rawCount = []
         inputTimeFrame = -1
         finishedTimeFrame = -1
 
         for i in range(self.hexitec.getNumChips()):
-            frameCount.append(self.hexitec.getGlobReg(GlobalRegisters.FRAME_COUNT0 + (2*i)))
-            rawCount.append(self.hexitec.getGlobReg(GlobalRegisters.RAW_HIT_COUNT0 + (2*i)))
+            frameCount.append(self.hexitec.getGlobReg(GlobalRegisters.FRAME_COUNT0 + (2 * i)))
+            rawCount.append(self.hexitec.getGlobReg(GlobalRegisters.RAW_HIT_COUNT0 + (2 * i)))
 
         frameToken = self.hexitec.getFlushedFrame()
         inputTimeFrame = self.hexitec.getInpTimeFrame(0) & TimeFrameMasks.INPUT_COUNT
@@ -207,18 +197,16 @@ class AcquisitionHandler(BaseHandler):
 
     @UsesHexitecLibrary()
     def getLatestTimeFrame(self) -> int:
-        """Get the latest Time Frame number either from flushed frames or from UDP"""
-
+        """Get the latest Time Frame number either from flushed frames or from UDP."""
         return self.hexitec.getInpTimeFrame(0) & TimeFrameMasks.INPUT_COUNT
 
     @UsesHexitecLibrary()
     def setupHdfWriter(self):
-        """
-        Setup the Circular HDF Writer with the filename, and readout modes, then start it running.
-        """
+        """Set up the Circular HDF Writer with the filename, and readout modes, then start it running."""
         self.runStatus = "configuring"
-        readoutMode = CircWriterReadoutMode.IrqMemMapped if self.hexitec.supportsIrqs(
-        ) else CircWriterReadoutMode.PolledMemMapped
+        readoutMode = (
+            CircWriterReadoutMode.IrqMemMapped if self.hexitec.supportsIrqs() else CircWriterReadoutMode.PolledMemMapped
+        )
 
         self.hdfWriter = CircularHdfWriter(self.hexitec, self.outputFile, -1, True, True, True)
         self.hdfWriter.setupReadoutMode(readoutMode, 1, CircWriterUdpTxOnlyMode.TxNormal)
@@ -226,20 +214,14 @@ class AcquisitionHandler(BaseHandler):
 
     @UsesHexitecLibrary()
     def startRun(self):
-        """
-        Setup the Run, configuring the histogrammer depending on run Mode
-        """
+        """Set up the Run, configuring the histogrammer depending on run Mode."""
         self.runStatus = "configuring"
 
         if self.trigger_mode == "software":
-            logging.debug("Setup Internal Time Frame Generator")
-            self.hexitec.iTfgSetup(HexitecITfgMode.SWFirst, 1, True,
-                                   self.frames_per_histogram, self.num_histograms, 1)
-            logging.debug("Using %d frames to output %d Histograms",
-                          self.frames_per_histogram * self.num_histograms,
-                          self.num_histograms)
+            logging.info("Starting Software Triggered Acquisition.")
+            self.hexitec.iTfgSetup(HexitecITfgMode.SWFirst, 1, True, self.frames_per_histogram, self.num_histograms, 1)
         else:
-            logging.debug("Disabling ITFG")
+            logging.info("Starting Hardware Triggered Acquisition.")
             self.hexitec.iTfgDisable()
 
         start = datetime.now()
@@ -254,8 +236,7 @@ class AcquisitionHandler(BaseHandler):
 
         if self.trigger_mode == "software":
             # delay iTfgTrigger by half a second, to allow baseline to settle
-            IOLoop.current().call_later(.5, self.hexitec.iTfgTrigger)
-        self.montiorCallback.start()
+            IOLoop.current().call_later(0.5, self.hexitec.iTfgTrigger)
 
     @UsesHexitecLibrary()
     def stopRun(self):
@@ -263,8 +244,6 @@ class AcquisitionHandler(BaseHandler):
 
         if self.acqTimeout is not None:
             IOLoop.current().remove_timeout(self.acqTimeout)
-
-        self.montiorCallback.stop()
 
         self.frame_counters = self.getFrameCounter()
         self.itfg_status = self.getItfgStatus()
@@ -277,11 +256,11 @@ class AcquisitionHandler(BaseHandler):
         progress = self.hdfWriter.checkProgress(lastTF)
 
         if progress >= lastTF:
-            mapOverRuns, spectraOverRuns = (
-                self.hdfWriter.getMappedOverRuns(), self.hdfWriter.getSpectraOverRuns())
+            mapOverRuns, spectraOverRuns = (self.hdfWriter.getMappedOverRuns(), self.hdfWriter.getSpectraOverRuns())
             if mapOverRuns or spectraOverRuns:
-                logging.warning("HDF Writer detected %d Mapped overruns and %d spectra overruns",
-                                mapOverRuns, spectraOverRuns)
+                logging.warning(
+                    "HDF Writer detected %d Mapped overruns and %d spectra overruns", mapOverRuns, spectraOverRuns
+                )
             return True
         else:
             return False

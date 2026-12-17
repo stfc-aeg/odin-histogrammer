@@ -227,11 +227,11 @@ class HistogramController(BaseController):
         return super().initialize(adapters)
 
     def cleanup(self) -> None:
-        logging.debug("Shutting down Histogrammer")
+        logging.info("Shutting down Histogrammer")
         self.histogrammer.disconnect()
 
     def setValue(self, param: str, value):
-        """Set the specified attribute on the Histogrammer object
+        """Set the specified attribute on the Histogrammer object.
 
         :param param: Name of the Attribute to set.
         :param value: Value to set the attribute to

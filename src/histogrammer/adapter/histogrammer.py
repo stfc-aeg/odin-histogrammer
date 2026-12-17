@@ -1,3 +1,5 @@
+"""Main Histogram Class Module."""
+
 import logging
 
 from typing import Literal, NamedTuple
@@ -9,14 +11,16 @@ from histogrammer.lib import HexitecSaveRestore
 from histogrammer.lib import (
     MASK_HIST_FORMAT_NUMBINS,
     MASK_HIST_FORMAT_RUNMODE,
-    MASK_HIST_FORMAT_MAPPEDMODE)
+    MASK_HIST_FORMAT_MAPPEDMODE,
+)
 from histogrammer.lib import MASK_CLUSTER_MODE, MASK_CLUSTER_TRIG_MODE
 from histogrammer.lib import (
     MASK_CSHARE_ENB_EDGE,
     MASK_CSHARE_ENB_NEG,
     MASK_CSHARE_ENB_L_POS,
     MASK_CSHARE_DIS_SUM,
-    MASK_CSHARE_DIS_ADJ)
+    MASK_CSHARE_DIS_ADJ,
+)
 from histogrammer.lib import DATA_PATH_SHORT_BURST_MODE
 
 from histogrammer.lib.defines import MappedMode, NumBins, RunMode
@@ -27,7 +31,11 @@ from histogrammer.handler.base_handler import BaseHandler
 from histogrammer.handler.UdpHandler import UdpHandler
 from histogrammer.handler.AcquisitionHandler import AcquisitionHandler
 from histogrammer.handler.BaselineHandler import BaselineHandler
-from histogrammer.util import splitRegisterIntoValues, UsesHexitecLibrary, InternalLibException
+from histogrammer.util import (
+    splitRegisterIntoValues,
+    UsesHexitecLibrary,
+    InternalLibException,
+)
 
 
 ConnectionStatus = Literal["disconnected", "connected", "configuring", "running", "completed"]
@@ -36,7 +44,7 @@ OutputMode = Literal["UDP", "HDF5"]
 
 
 class Counters(NamedTuple):
-    """Data Class defining the various counters for a Run"""
+    """Data Class defining the various counters for a Run."""
 
     frameCount: int = 0
     """Number of frames from the detector"""
@@ -52,10 +60,7 @@ class Counters(NamedTuple):
 
 
 class Histogrammer:
-    """
-    Histogram Handling class, providing a bridge between the Adapter/Controller of Odin Control
-    and the interface provided by PyBind11 to William's C++ Library
-    """
+    """Histogram Handling class, providing a bridge between the Adapter/Controller of Odin Control and the interface provided by PyBind11 to William's C++ Library."""
 
     THRES_MAX = 4095
     """Maximum Threshold Value"""
@@ -66,7 +71,7 @@ class Histogrammer:
     NUM_COLS = 80
 
     def __init__(self, options: dict[str, str]) -> None:
-
+        """Initialise the Histogrammer and it's various Handlers."""
         self.hexitec: XDmaHexitec = None
         self.udpHandler = UdpHandler(options)
         self.acqHandler = AcquisitionHandler(options)
@@ -107,11 +112,13 @@ class Histogrammer:
         self.enbAdjPosn = True
 
         self.checkRunEndFlagsCallback = PeriodicCallback(
-            self.checkRunEndFlags, 200  # ARBITARY TIME CHOICE OF 200 MILLISEONDS
+            self.checkRunEndFlags,
+            200,  # ARBITARY TIME CHOICE OF 200 MILLISEONDS
         )
 
     @UsesHexitecLibrary()
     def connect(self):
+        """Set the connection to the histogrammer hardware."""
         try:
             self.hexitec = XDmaHexitec(self.useQdma, self.busNum, self.devNum, self.funcNum)
 
@@ -121,14 +128,13 @@ class Histogrammer:
 
             self.initialise()
         except (RuntimeError, InternalLibException):
-
             self.hexitec = None
             logging.error("Unable to connected to Device. Check provided Info:")
-            logging.error("BusNum: %d, DevNum: %d, FuncNum: %d",
-                          self.busNum, self.devNum, self.funcNum)
+            logging.error(f"BusNum: {self.busNum}, DevNum: {self.devNum}, FuncNum: {self.funcNum}")
             raise InternalLibException("Unable to connect to Device. Check PCI device numbers")
 
     def disconnect(self):
+        """Close the connection."""
         # additional clearup should almost certainly be done.
         # turn off run bit, for a start?
         self.hexitec = None  # garbage collection should cleanup the device
@@ -137,7 +143,7 @@ class Histogrammer:
 
     @UsesHexitecLibrary()
     def initialise(self):
-        """Initialise various values and Lookup Tables to the initial defaults"""
+        """Initialise various values and Lookup Tables to the initial defaults."""
         logging.debug("Initialising default values into lookup tables and registers")
         # turn off run bit to stop any acquisition
         self.hexitec.setGlobReg(GlobalRegisters.RUN_REG, 0)
@@ -152,18 +158,20 @@ class Histogrammer:
 
         self.hexitec.setLinearityOne(self.chip_select, 0.0)
 
-        self.read_values()
+        self._read_values()
 
     @UsesHexitecLibrary()
-    def read_values(self):
+    def _read_values(self):
         logging.debug("Reading Configuration from Hexitec System")
 
         # hist format
         histFormatReg = self.hexitec.getChipReg(0, ChipRegisters.FORMAT)
-        numBins, runMode, mappedMode = splitRegisterIntoValues(histFormatReg,
-                                                               MASK_HIST_FORMAT_NUMBINS,
-                                                               MASK_HIST_FORMAT_RUNMODE,
-                                                               MASK_HIST_FORMAT_MAPPEDMODE)
+        numBins, runMode, mappedMode = splitRegisterIntoValues(
+            histFormatReg,
+            MASK_HIST_FORMAT_NUMBINS,
+            MASK_HIST_FORMAT_RUNMODE,
+            MASK_HIST_FORMAT_MAPPEDMODE,
+        )
 
         self.mappedMode = MappedMode(mappedMode)
         self.runMode = RunMode(runMode)
@@ -171,8 +179,7 @@ class Histogrammer:
         self.numBins = NumBins(numBins)
 
         clusterReg = self.hexitec.getChipReg(0, ChipRegisters.CLUSTER)
-        cluster, trig = splitRegisterIntoValues(
-            clusterReg, MASK_CLUSTER_MODE, MASK_CLUSTER_TRIG_MODE)
+        cluster, trig = splitRegisterIntoValues(clusterReg, MASK_CLUSTER_MODE, MASK_CLUSTER_TRIG_MODE)
         self.clusterMode = ClusterMode(cluster)
         self.autoTrigMode = AutoTrigMode(trig)
 
@@ -182,20 +189,20 @@ class Histogrammer:
         # charge sharing
         cShareReg = self.hexitec.getChipReg(0, ChipRegisters.CORR_A)
         self.enbEdgePos, self.enbNegNeb, self.enbLPos = tuple(
-            bool(x) for x in splitRegisterIntoValues(cShareReg,
-                                                     MASK_CSHARE_ENB_EDGE,
-                                                     MASK_CSHARE_ENB_NEG,
-                                                     MASK_CSHARE_ENB_L_POS)
+            bool(x)
+            for x in splitRegisterIntoValues(
+                cShareReg,
+                MASK_CSHARE_ENB_EDGE,
+                MASK_CSHARE_ENB_NEG,
+                MASK_CSHARE_ENB_L_POS,
+            )
         )
         self.enbSumming, self.enbAdjPosn = tuple(
-            not x for x in splitRegisterIntoValues(cShareReg,
-                                                   MASK_CSHARE_DIS_SUM,
-                                                   MASK_CSHARE_DIS_ADJ))
+            not x for x in splitRegisterIntoValues(cShareReg, MASK_CSHARE_DIS_SUM, MASK_CSHARE_DIS_ADJ)
+        )
 
     def start_run(self):
-        """Make the histogrammer begin outputting Histograms"""
-        logging.debug("Starting Run")
-
+        """Make the histogrammer begin outputting Histograms."""
         if self.acqHandler.outputMode == "HDF5":
             self.acqHandler.setupHdfWriter()
             self.udpHandler.stopDataMovers()
@@ -214,13 +221,12 @@ class Histogrammer:
     def waitLoadBaseline(self, loopcount: int):
         if self.baselineHandler.isBaselineLoaded() or loopcount < 0:
             if loopcount < 0:
-                logging.warning(("Timed out waiting for Baseline to load. "
-                                 "This may mean data is not being sent to the Histogrammer"))
+                logging.warning("Timed out waiting for Baseline to load. This may mean data is not being sent to the Histogrammer")
             # baseline finished loading from data. Disable run bit,
             # reset data path to remove the "short burst mode" flag
             self.hexitec.setGlobReg(GlobalRegisters.RUN_REG, 0)
             datapath = self.hexitec.getGlobReg(GlobalRegisters.DATA_PATH)
-            datapath = datapath & ~ DATA_PATH_SHORT_BURST_MODE
+            datapath = datapath & ~DATA_PATH_SHORT_BURST_MODE
             self.hexitec.setGlobReg(GlobalRegisters.DATA_PATH, datapath)
 
             self.complete_start_run()
@@ -234,34 +240,26 @@ class Histogrammer:
         self.checkRunEndFlagsCallback.start()
 
     def stop_run(self):
-        logging.info("Manually Stopping Acquisition")
+        logging.info("Acquisition Stop triggered.")
 
         # only sets flag, so that we can cleanly shut down once data movers have completed
         self.acqHandler.runStatus = "completed"
         self.hexitec.iTfgDisable()
 
-        # override the num histograms to the current latest one, so that
-        # data movers etc will stop cleanly
-        # self.acqHandler.num_histograms = self.acqHandler.getLatestTimeFrame()
-
     def checkRunEndFlags(self):
-        """
-        Loop to check if the run has completed, and if all required finalising
-        steps (hdf writer, data movers) have finished what they need to do
-        """
-
+        """Loop to check if the run has completed, and if all required finalising steps (hdf writer, data movers) have finished what they need to do."""
+        self.acqHandler.acqMonitoring()
         if self.acqHandler.runStatus == "completed":
-            logging.debug("ACQ HANDLER SAYS STATUS COMPLETE")
             # acqHandler says it's completed the acq, check for final steps
             if self.acqHandler.outputMode == "UDP":
-                num_tf = self.acqHandler.num_histograms or self.acqHandler.getLatestTimeFrame()
+                num_tf = self.acqHandler.num_histograms
                 if not self.udpHandler.areDataMoversFinished(num_tf, self.mappedMode):
                     return
             elif self.acqHandler.outputMode == "HDF5":
                 if not self.acqHandler.isHDFWriterComplete(self.hexitec.getFlushedFrame()):
                     return
 
-            logging.debug("UDP data movers OR hdf writer have finished writing")
+            logging.info("Run complete, all histograms have been output")
             self.acqHandler.hdfWriter = None
             self.udpHandler.stopDataMovers()
             self.acqHandler.stopRun()
@@ -269,17 +267,18 @@ class Histogrammer:
             self.checkRunEndFlagsCallback.stop()
 
     @UsesHexitecLibrary()
-    def setClusterMode(self,
-                       clusterMode: ClusterMode | None = None,
-                       autoTrigMode: AutoTrigMode | None = None):
-        """Sets the cluster Mode and the auto triggering.
+    def setClusterMode(
+        self,
+        clusterMode: ClusterMode | None = None,
+        autoTrigMode: AutoTrigMode | None = None,
+    ):
+        """Set the cluster Mode and the auto triggering.
 
         :param clusterMode: The mode which describes how and which clusters are
         chosen. Defaults to using self.clusterMode
         :param autoTrigMode: Sets the frequency at which the pixels are triggered.
         Defaults to using self.autoTrigMode
         """
-
         if clusterMode is None:
             clusterMode = self.clusterMode
         if autoTrigMode is None:
@@ -289,13 +288,12 @@ class Histogrammer:
 
     @UsesHexitecLibrary()
     def setClusterTypes(self, clusterType: ClusterEnable = None):
-        """Sets the cluster pattern type(s).
+        """Set the cluster pattern type(s).
 
         :param clusterType: A Flag of all cluster patterns to enable, bitwise
         ORd together. If this value is 0, it is overwritten to the default that
         enables all patterns
         """
-
         if clusterType is None or clusterType not in ClusterEnable:
             clusterType = ClusterEnable.ALL
 
@@ -303,22 +301,23 @@ class Histogrammer:
 
     @UsesHexitecLibrary()
     def addLinearityOffset(self, offset: float = 0.0):
-        """Adds a fixed offset to the linearity correction. Must be done after
-        anything else that may change the linearity corrections, as loading new
+        """Add a fixed offset to the linearity correction.
+
+        Must be done after anything else that may change the linearity corrections, as loading new
         linearity will overwrite this addition
 
         :param offset: the offset to correct values by, defaults to 0
         """
-
         self.hexitec.linearityAddOffset(self.chip_select, offset)
 
     @UsesHexitecLibrary()
-    def setHistFormat(self,
-                      numBins: NumBins | None = None,
-                      runMode: RunMode | None = None,
-                      mappedMode: MappedMode | None = None):
-        """Set the Format of the Histograms. Be aware, not all combinations of
-        numBins, runMode, and mappedMode are permitted.
+    def setHistFormat(
+        self,
+        numBins: NumBins | None = None,
+        runMode: RunMode | None = None,
+        mappedMode: MappedMode | None = None,
+    ):
+        """Set the Format of the Histograms. Be aware, not all combinations of numBins, runMode, and mappedMode are permitted.
 
         :param numBins: Enum value that defines the number of energy bins
         :param runMode: Enum value that defines the run mode of the histogrammer,
@@ -337,18 +336,17 @@ class Histogrammer:
     @UsesHexitecLibrary()
     def loadBadPixelTrig(self, filename: str):
         """Load the Bad Pixel Trigger config file into the Main Trigger LUT.
-        This file defines specific pixels that should have triggering disabled
+
+        This file defines specific pixels that should have triggering disabled.
 
         :param filename: full path to the ascii config file
         """
-
         logging.debug("Loading Bad Pixel Trigger File {}".format(filename))
         self.hexitec.loadBadPixelsTrigAscii(filename)
 
     @UsesHexitecLibrary()
     def loadBadPixelOutput(self, filename: str):
-        """Load the Bad Pixel Output config file. Masks the output of defined pixels
-        from the histogram. Masked pixels can still activate triggers
+        """Load the Bad Pixel Output config file. Masks the output of defined pixels from the histogram. Masked pixels can still activate triggers.
 
         :param filename: full path to the ascii config file
         """
@@ -356,13 +354,11 @@ class Histogrammer:
 
     @UsesHexitecLibrary()
     def loadGainCorrection(self, filename: str):
-        """Load Gain Correction Config File. Adds corrective value to each
-        pixel, adjusting for individual noise.
+        """Load Gain Correction Config File. Adds corrective value to each pixel, adjusting for individual noise.
 
         :param filename: full path to the ascii config file
         """
-        self.hexitec.loadLinearityGainAscii(
-            self.chip_select, filename, self.lin_scale, self.lin_offset)
+        self.hexitec.loadLinearityGainAscii(self.chip_select, filename, self.lin_scale, self.lin_offset)
 
     @UsesHexitecLibrary()
     def loadLinearityCorrection(self, filename: str):
@@ -372,9 +368,14 @@ class Histogrammer:
     @UsesHexitecLibrary()
     def setCShare(self):
         """Enable/Disable the various Charge Sharing Correction options."""
-
-        self.hexitec.setCShareMode(self.chip_select, self.enbEdgePos, self.enbNegNeb, self.enbLPos,
-                                   not self.enbLPos, not self.enbAdjPosn)
+        self.hexitec.setCShareMode(
+            self.chip_select,
+            self.enbEdgePos,
+            self.enbNegNeb,
+            self.enbLPos,
+            not self.enbLPos,
+            not self.enbAdjPosn,
+        )
 
     @UsesHexitecLibrary()
     def loadCShare_pos(self, filename: str):
@@ -392,8 +393,7 @@ class Histogrammer:
 
     @UsesHexitecLibrary()
     def load_hdf_settings(self, filename: str):
-        self.hexitec.loadSettingsHdf5(filename, self.chip_select,
-                                      HexitecSaveRestore.All, self.lin_scale)
+        self.hexitec.loadSettingsHdf5(filename, self.chip_select, HexitecSaveRestore.All, self.lin_scale)
 
     @UsesHexitecLibrary()
     def save_hdf_settings(self, filename: str):
