@@ -245,17 +245,16 @@ class Histogrammer:
         # self.acqHandler.num_histograms = self.acqHandler.getLatestTimeFrame()
 
     def checkRunEndFlags(self):
-        """
-        Loop to check if the run has completed, and if all required finalising
-        steps (hdf writer, data movers) have finished what they need to do
-        """
-
+        """Loop to check if the run has completed, and if all required finalising steps (hdf writer, data movers) have finished what they need to do."""
+        num_tf = self.acqHandler.num_histograms or self.acqHandler.getLatestTimeFrame()
+        data_mover_done = self.udpHandler.areDataMoversFinished(num_tf, self.mappedMode)
         if self.acqHandler.runStatus == "completed":
             logging.debug("ACQ HANDLER SAYS STATUS COMPLETE")
             # acqHandler says it's completed the acq, check for final steps
             if self.acqHandler.outputMode == "UDP":
-                num_tf = self.acqHandler.num_histograms or self.acqHandler.getLatestTimeFrame()
-                if not self.udpHandler.areDataMoversFinished(num_tf, self.mappedMode):
+                # num_tf = self.acqHandler.num_histograms or self.acqHandler.getLatestTimeFrame()
+                # if not self.udpHandler.areDataMoversFinished(num_tf, self.mappedMode):
+                if not data_mover_done:
                     return
             elif self.acqHandler.outputMode == "HDF5":
                 if not self.acqHandler.isHDFWriterComplete(self.hexitec.getFlushedFrame()):

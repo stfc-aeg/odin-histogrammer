@@ -39,9 +39,7 @@ class AcquisitionError(Exception):
 
 
 class AcquisitionHandler(BaseHandler):
-    """
-    Object to handle running an acquisition of the Hextiec Histogrammer
-    """
+    """Object to handle running an acquisition of the Hextiec Histogrammer."""
 
     def __init__(self, options: dict[str, str]):
         super().__init__(options)
@@ -134,7 +132,7 @@ class AcquisitionHandler(BaseHandler):
         super().cleanup()
 
     def acqMonitoring(self):
-        """Monitoring function, reads frame count info during an aquisition"""
+        """Monitor frame count info during an aquisition."""
         self.itfg_status = self.getItfgStatus()
         self.frame_counters = self.getFrameCounter()
 
@@ -152,8 +150,7 @@ class AcquisitionHandler(BaseHandler):
 
     @UsesHexitecLibrary()
     def getItfgStatus(self) -> ITFGStatus:
-        """
-        Read the Internal Time Frame Generator Status registers.
+        """Read the Internal Time Frame Generator Status registers.
 
         :return ITFGStatus.input_frame: Number of input frames remaining for the current output TF
         :return ITFGStatus.output_frame: Number of frames output by the histogrammer
@@ -177,17 +174,13 @@ class AcquisitionHandler(BaseHandler):
 
     @UsesHexitecLibrary()
     def getFrameCounter(self) -> FrameCounts:
-        """
-        Read the current count of frames for an in-progress run.
-        Reading these values after a run has been stopped will return invalid values.
+        """Read the current count of frames for an in-progress run. Reading these values after a run has been stopped will return invalid values.
 
         :return FrameCounts.frameCount: Total frames from the detector
         :return FrameCounts.rawHitCount: Total number of raw hits from the detector
         :return FrameCounts.inputTimeFrame: Total number of Timeframes from the UDP input
-        :return FrameCounts.finishedTimeFrame: Count of Finished Time Frames that have been output,
-        or -1 if invalid
+        :return FrameCounts.finishedTimeFrame: Count of Finished Time Frames that have been output, or -1 if invalid
         """
-
         frameCount = []
         rawCount = []
         inputTimeFrame = -1
@@ -207,15 +200,12 @@ class AcquisitionHandler(BaseHandler):
 
     @UsesHexitecLibrary()
     def getLatestTimeFrame(self) -> int:
-        """Get the latest Time Frame number either from flushed frames or from UDP"""
-
+        """Get the latest Time Frame number either from flushed frames or from UDP."""
         return self.hexitec.getInpTimeFrame(0) & TimeFrameMasks.INPUT_COUNT
 
     @UsesHexitecLibrary()
     def setupHdfWriter(self):
-        """
-        Setup the Circular HDF Writer with the filename, and readout modes, then start it running.
-        """
+        """Set up the Circular HDF Writer with the filename, and readout modes, then start it running."""
         self.runStatus = "configuring"
         readoutMode = CircWriterReadoutMode.IrqMemMapped if self.hexitec.supportsIrqs(
         ) else CircWriterReadoutMode.PolledMemMapped
@@ -226,9 +216,7 @@ class AcquisitionHandler(BaseHandler):
 
     @UsesHexitecLibrary()
     def startRun(self):
-        """
-        Setup the Run, configuring the histogrammer depending on run Mode
-        """
+        """Set up the Run, configuring the histogrammer depending on run Mode."""
         self.runStatus = "configuring"
 
         if self.trigger_mode == "software":

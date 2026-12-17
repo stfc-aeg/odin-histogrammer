@@ -156,8 +156,7 @@ class UdpHandler(BaseHandler):
 
     @UsesHexitecLibrary()
     def stopDataMovers(self):
-        """Disable any datamovers that might be running"""
-
+        """Disable any datamovers that might be running."""
         self.hexitec.stopDataMoverStreamUDP(0)
         self.hexitec.stopDataMoverStreamUDP(1)
 
@@ -203,19 +202,23 @@ class UdpHandler(BaseHandler):
         finished: list[bool] = [True, True]
         if mappedMode != MappedMode.ONLY:
             context = self.hexitec.readDataMoverStream(0)
-            if context.tfMode & DM0_AUTO_TF:
-
-                finished[0] = context.timeFrame == (numTF)
+            logging.debug(f"TF Mode: {context.tfMode} timeframe: {context.timeFrame} out of {numTF}")
+            # bitshift mask, as the DataMoverContext shifts the TFMode
+            if context.tfMode & (DM0_AUTO_TF >> 4):
+                # Current software means we are always in AUTO Mode.
+                # So we always check if the data mover has moved the expectd Timeframe ()
+                finished[0] = context.timeFrame == (numTF - 1)
                 if not finished[0]:
                     logging.debug("Data Mover 0 Timeframe: %d out of %d", context.timeFrame, numTF)
             else:
-                finished[0] = context.run
+                finished[0] = not context.run
         if mappedMode != MappedMode.OFF:
             context = self.hexitec.readDataMoverStream(1)
-            if context.tfMode & DM0_AUTO_TF:
-                finished[1] = context.timeFrame == (numTF)
+            # bitshift mask, as the DataMoverContext shifts the TFMode
+            if context.tfMode & (DM0_AUTO_TF >> 4):
+                finished[1] = context.timeFrame == (numTF - 1)
                 if not finished[1]:
                     logging.debug("Data Mover 1 Timeframe: %d out of %d", context.timeFrame, numTF)
             else:
-                finished[1] = context.run
+                finished[1] = not context.run
         return all(finished)
