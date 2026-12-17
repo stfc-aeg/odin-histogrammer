@@ -247,6 +247,8 @@ class Histogrammer:
     def checkRunEndFlags(self):
         """Loop to check if the run has completed, and if all required finalising steps (hdf writer, data movers) have finished what they need to do."""
         num_tf = self.acqHandler.num_histograms or self.acqHandler.getLatestTimeFrame()
+        logging.debug(f"Num Hist set in ACQ: {self.acqHandler.num_histograms}. Num Hist sent to datamover Checker: {num_tf}")
+        logging.debug(f"Get Latest Time Frame: {self.acqHandler.getLatestTimeFrame()}")
         data_mover_done = self.udpHandler.areDataMoversFinished(num_tf, self.mappedMode)
         if self.acqHandler.runStatus == "completed":
             logging.debug("ACQ HANDLER SAYS STATUS COMPLETE")

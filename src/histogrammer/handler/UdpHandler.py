@@ -199,26 +199,29 @@ class UdpHandler(BaseHandler):
 
     @UsesHexitecLibrary()
     def areDataMoversFinished(self, numTF: int, mappedMode: MappedMode) -> bool:
+        """Check if the data movers have finished processing the number of Histograms we expect."""
         finished: list[bool] = [True, True]
+        #TODO: if numTF is 0, that means endless acq. We may just want to say that datamovers are finished no matter what in that case?
         if mappedMode != MappedMode.ONLY:
             context = self.hexitec.readDataMoverStream(0)
+            #TODO: Remove this Debug Print
             logging.debug(f"TF Mode: {context.tfMode} timeframe: {context.timeFrame} out of {numTF}")
             # bitshift mask, as the DataMoverContext shifts the TFMode
             if context.tfMode & (DM0_AUTO_TF >> 4):
                 # Current software means we are always in AUTO Mode.
                 # So we always check if the data mover has moved the expectd Timeframe ()
-                finished[0] = context.timeFrame == (numTF - 1)
+                finished[0] = context.timeFrame != 0xFFFFFFFF and context.timeFrame >= (numTF - 1)
                 if not finished[0]:
-                    logging.debug("Data Mover 0 Timeframe: %d out of %d", context.timeFrame, numTF)
+                    logging.debug("Data Mover 0 Timeframe: %d out of %d", context.timeFrame + 1, numTF)
             else:
                 finished[0] = not context.run
         if mappedMode != MappedMode.OFF:
             context = self.hexitec.readDataMoverStream(1)
             # bitshift mask, as the DataMoverContext shifts the TFMode
             if context.tfMode & (DM0_AUTO_TF >> 4):
-                finished[1] = context.timeFrame == (numTF - 1)
+                finished[1] = context.timeFrame != 0xFFFFFFFF and context.timeFrame >= (numTF - 1)
                 if not finished[1]:
-                    logging.debug("Data Mover 1 Timeframe: %d out of %d", context.timeFrame, numTF)
+                    logging.debug("Data Mover 1 Timeframe: %d out of %d", context.timeFrame + 1, numTF)
             else:
                 finished[1] = not context.run
         return all(finished)
